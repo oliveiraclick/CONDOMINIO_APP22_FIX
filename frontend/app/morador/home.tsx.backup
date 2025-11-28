@@ -1,0 +1,422 @@
+import React, { useState, useEffect } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, TextInput } from 'react-native';
+import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+
+const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+interface User {
+  id: string;
+  nome: string;
+  email: string;
+  user_type: string;
+  unidade?: string;
+}
+
+interface CardGroup {
+  id: string;
+  nome: string;
+  descricao: string;
+  icone: string;
+  cor: string;
+  category_ids: string[];
+}
+
+export default function MoradorHomeScreen() {
+  const router = useRouter();
+  const [user, setUser] = useState<User | null>(null);
+  const [serviceRequests, setServiceRequests] = useState([]);
+  const [cardGroups, setCardGroups] = useState<CardGroup[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    loadUserData();
+    loadServiceRequests();
+    loadCardGroups();
+  }, []);
+
+  const loadUserData = async () => {
+    const userData = await AsyncStorage.getItem('user');
+    if (userData) {
+      setUser(JSON.parse(userData));
+    }
+  };
+
+  const loadServiceRequests = async () => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/service-requests`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setServiceRequests(data);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar solicitações:', error);
+    }
+  };
+
+  const loadCardGroups = async () => {
+    try {
+      const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/card-groups`);
+      if (response.ok) {
+        const data = await response.json();
+        setCardGroups(data);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar card groups:', error);
+    }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([loadServiceRequests(), loadCardGroups()]);
+    setRefreshing(false);
+  };
+
+  const handleLogout = async () => {
+    await AsyncStorage.removeItem('token');
+    await AsyncStorage.removeItem('user');
+    router.replace('/' as any);
+  };
+
+  return (
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <Text style={styles.greeting}>Olá, {user?.nome?.split(' ')[0]}! 👋</Text>
+          <TouchableOpacity onPress={handleLogout} style={styles.logoutButton}>
+            <Ionicons name="log-out-outline" size={22} color="#202411" />
+          </TouchableOpacity>
+        </View>
+        
+        {/* Search Bar */}
+        <View style={styles.searchContainer}>
+          <Ionicons name="search-outline" size={20} color="#9CA3AF" style={styles.searchIcon} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Buscar serviços..."
+            placeholderTextColor="#9CA3AF"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          <TouchableOpacity style={styles.filterButton}>
+            <Ionicons name="options-outline" size={20} color="#202411" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView
+        style={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#BEEE02" />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Service Grid */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Serviços</Text>
+          
+          {cardGroups.length === 0 ? (
+            <View style={styles.emptyState}>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="apps-outline" size={48} color="#D0E08B" />
+              </View>
+              <Text style={styles.emptyTitle}>Nenhum serviço disponível</Text>
+              <Text style={styles.emptyText}>Aguarde o administrador criar os serviços</Text>
+            </View>
+          ) : (
+            <View style={styles.serviceGrid}>
+              {cardGroups.map((cardGroup) => (
+                <TouchableOpacity
+                  key={cardGroup.id}
+                  style={styles.serviceCard}
+                  onPress={() => router.push(`/morador/card-group/${cardGroup.id}` as any)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.serviceIcon, { backgroundColor: '#D0E08B' }]}>
+                    <Ionicons name={cardGroup.icone as any} size={32} color="#202411" />
+                  </View>
+                  <Text style={styles.serviceTitle} numberOfLines={1}>{cardGroup.nome}</Text>
+                </TouchableOpacity>
+              ))}
+              
+              {/* Desapego Card */}
+              <TouchableOpacity
+                style={styles.serviceCard}
+                onPress={() => router.push('/morador/marketplace' as any)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.serviceIcon, { backgroundColor: '#D0E08B' }]}>
+                  <Ionicons name="storefront" size={32} color="#202411" />
+                </View>
+                <Text style={styles.serviceTitle} numberOfLines={1}>Desapego</Text>
+              </TouchableOpacity>
+              
+              {/* Lojas Card */}
+              <TouchableOpacity
+                style={styles.serviceCard}
+                onPress={() => router.push('/morador/lojas' as any)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.serviceIcon, { backgroundColor: '#D0E08B' }]}>
+                  <Ionicons name="cart" size={32} color="#202411" />
+                </View>
+                <Text style={styles.serviceTitle} numberOfLines={1}>Lojas</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        {/* Recent Requests */}
+        {serviceRequests.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Serviços Recentes</Text>
+              <TouchableOpacity>
+                <Text style={styles.seeAllLink}>Ver todos</Text>
+              </TouchableOpacity>
+            </View>
+            
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.requestsList}>
+              {serviceRequests.slice(0, 3).map((request: any) => (
+                <TouchableOpacity
+                  key={request.id}
+                  style={styles.requestCard}
+                  onPress={() => router.push(`/morador/request/${request.id}` as any)}
+                >
+                  <View style={styles.requestHeader}>
+                    <View style={styles.requestIcon}>
+                      <Ionicons name="clipboard-outline" size={24} color="#BEEE02" />
+                    </View>
+                    <View style={styles.statusDot} />
+                  </View>
+                  <Text style={styles.requestTitle} numberOfLines={1}>{request.categoria}</Text>
+                  <Text style={styles.requestDate}>
+                    {new Date(request.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Bottom Navigation */}
+      <View style={styles.bottomNav}>
+        <TouchableOpacity style={[styles.navItem, styles.navItemActive]}>
+          <Ionicons name="home" size={24} color="#BEEE02" />
+          <Text style={[styles.navLabel, styles.navLabelActive]}>Home</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/morador/pedidos' as any)}>
+          <Ionicons name="receipt-outline" size={24} color="#6B7280" />
+          <Text style={styles.navLabel}>Pedidos</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/morador/lojas' as any)}>
+          <Ionicons name="storefront-outline" size={24} color="#6B7280" />
+          <Text style={styles.navLabel}>Lojas</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity style={styles.navItem}>
+          <Ionicons name="person-outline" size={24} color="#6B7280" />
+          <Text style={styles.navLabel}>Perfil</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    paddingHorizontal: 24,
+    paddingTop: 60,
+    paddingBottom: 16,
+    backgroundColor: '#FFFFFF',
+  },
+  headerTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  greeting: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#202411',
+  },
+  logoutButton: {
+    padding: 8,
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  searchIcon: {
+    marginRight: 12,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 14,
+    fontSize: 16,
+    color: '#202411',
+  },
+  filterButton: {
+    padding: 8,
+  },
+  content: {
+    flex: 1,
+  },
+  section: {
+    paddingHorizontal: 24,
+    paddingTop: 24,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#202411',
+    marginBottom: 16,
+  },
+  seeAllLink: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#BEEE02',
+  },
+  serviceGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  serviceCard: {
+    width: '23%',
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+  serviceIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  serviceTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#202411',
+    textAlign: 'center',
+  },
+  requestsList: {
+    marginHorizontal: -24,
+    paddingHorizontal: 24,
+  },
+  requestCard: {
+    width: 140,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 16,
+    padding: 16,
+    marginRight: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  requestHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  requestIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#BEEE02',
+  },
+  requestTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#202411',
+    marginBottom: 4,
+  },
+  requestDate: {
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 48,
+  },
+  emptyIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#F9FAFB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#202411',
+    marginBottom: 8,
+  },
+  emptyText: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+  },
+  bottomNav: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingBottom: 24,
+    paddingTop: 12,
+    paddingHorizontal: 24,
+  },
+  navItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+  },
+  navItemActive: {},
+  navLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  navLabelActive: {
+    color: '#BEEE02',
+  },
+});

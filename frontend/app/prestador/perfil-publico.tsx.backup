@@ -1,0 +1,622 @@
+import React, { useState, useEffect } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Linking } from 'react-native';
+import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+
+const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+interface DadosPerfil {
+  nome: string;
+  nome_negocio?: string;
+  descricao_negocio?: string;
+  telefone?: string;
+  email?: string;
+  rede_social?: string;
+  foto_perfil?: string;
+  foto_capa?: string;
+  galeria: any[];
+  ofertas: any[];
+  posts: any[];
+}
+
+export default function PerfilPublicoScreen() {
+  const router = useRouter();
+  const [dados, setDados] = useState<DadosPerfil>({
+    nome: '',
+    galeria: [],
+    ofertas: [],
+    posts: [],
+  });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadDadosPerfil();
+  }, []);
+
+  const loadDadosPerfil = async () => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const userData = await AsyncStorage.getItem('user');
+      
+      const [galeria, ofertas, posts] = await Promise.all([
+        fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/galeria`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+        }).then(r => r.ok ? r.json() : []),
+        
+        fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/servicos`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+        }).then(r => r.ok ? r.json() : []),
+        
+        fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/posts`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+        }).then(r => r.ok ? r.json() : []),
+      ]);
+
+      if (userData) {
+        const user = JSON.parse(userData);
+        setDados({
+          nome: user.nome || 'Prestador',
+          nome_negocio: user.nome_negocio,
+          descricao_negocio: user.descricao_negocio,
+          telefone: user.telefone,
+          email: user.email,
+          rede_social: user.rede_social,
+          foto_perfil: user.foto_perfil,
+          foto_capa: user.foto_capa,
+          galeria: galeria.filter((g: any) => g.imagem),
+          ofertas: ofertas.filter((o: any) => o.ativo && o.tipo === 'servico'),
+          posts: posts,
+        });
+      }
+    } catch (error) {
+      console.error('Erro ao carregar perfil público:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOpenSocial = () => {
+    if (dados.rede_social) {
+      Linking.openURL(dados.rede_social);
+    }
+  };
+
+  const handleCallPhone = () => {
+    if (dados.telefone) {
+      Linking.openURL(`tel:${dados.telefone}`);
+    }
+  };
+
+  const handleSendEmail = () => {
+    if (dados.email) {
+      Linking.openURL(`mailto:${dados.email}`);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color="#202411" />
+        </TouchableOpacity>
+        <Text style={styles.title}>Perfil Público</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Hero Section */}
+        <View style={styles.heroSection}>
+          {/* Imagem de Capa/Banner de Fundo */}
+          {dados.foto_capa ? (
+            <Image 
+              source={{ uri: dados.foto_capa }} 
+              style={styles.coverImage}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={styles.coverPlaceholder} />
+          )}
+          
+          {/* Overlay escuro sobre a capa */}
+          <View style={styles.heroOverlay} />
+          
+          {/* Conteúdo sobre a capa */}
+          <View style={styles.heroContent}>
+            <View style={styles.avatarContainer}>
+              {dados.foto_perfil ? (
+                <Image 
+                  source={{ uri: dados.foto_perfil }} 
+                  style={styles.avatarImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.avatar}>
+                  <Ionicons name="person" size={60} color="#202411" />
+                </View>
+              )}
+            </View>
+            
+            <Text style={styles.heroName}>
+              {dados.nome_negocio || dados.nome}
+            </Text>
+            
+            {dados.nome_negocio && (
+              <Text style={styles.heroSubname}>por {dados.nome}</Text>
+            )}
+
+            {/* Social Links */}
+            <View style={styles.socialContainer}>
+              {dados.rede_social && (
+                <TouchableOpacity style={styles.socialButton} onPress={handleOpenSocial}>
+                  <Ionicons name="logo-instagram" size={24} color="#202411" />
+                </TouchableOpacity>
+              )}
+              {dados.telefone && (
+                <TouchableOpacity style={styles.socialButton} onPress={handleCallPhone}>
+                  <Ionicons name="call" size={24} color="#202411" />
+                </TouchableOpacity>
+              )}
+              {dados.email && (
+                <TouchableOpacity style={styles.socialButton} onPress={handleSendEmail}>
+                  <Ionicons name="mail" size={24} color="#202411" />
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {/* About Section */}
+        {dados.descricao_negocio && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Sobre</Text>
+            <Text style={styles.descricao}>{dados.descricao_negocio}</Text>
+          </View>
+        )}
+
+        {/* Gallery Section */}
+        {dados.galeria.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Galeria</Text>
+              <Text style={styles.sectionCount}>{dados.galeria.length} fotos</Text>
+            </View>
+            
+            <View style={styles.galleryGrid}>
+              {dados.galeria.slice(0, 6).map((foto, index) => (
+                <View key={foto.id || index} style={styles.galleryItem}>
+                  <Image 
+                    source={{ uri: foto.imagem }} 
+                    style={styles.galleryImage}
+                    resizeMode="cover"
+                  />
+                  {foto.legenda && (
+                    <View style={styles.galleryOverlay}>
+                      <Text style={styles.galleryLegenda} numberOfLines={2}>
+                        {foto.legenda}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </View>
+            
+            {dados.galeria.length > 6 && (
+              <TouchableOpacity style={styles.viewMoreButton}>
+                <Text style={styles.viewMoreText}>
+                  Ver todas as {dados.galeria.length} fotos
+                </Text>
+                <Ionicons name="chevron-forward" size={20} color="#202411" />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* Services Section */}
+        {dados.ofertas.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Serviços</Text>
+              <Text style={styles.sectionCount}>{dados.ofertas.length} disponíveis</Text>
+            </View>
+            
+            {dados.ofertas.map((oferta) => (
+              <View key={oferta.id} style={styles.serviceCard}>
+                <View style={styles.serviceInfo}>
+                  <Text style={styles.serviceTitle}>{oferta.titulo}</Text>
+                  {oferta.descricao && (
+                    <Text style={styles.serviceDescription} numberOfLines={2}>
+                      {oferta.descricao}
+                    </Text>
+                  )}
+                  <View style={styles.serviceDetails}>
+                    {oferta.preco && (
+                      <Text style={styles.servicePrice}>
+                        R$ {oferta.preco.toFixed(2)}
+                      </Text>
+                    )}
+                    {oferta.tempo_estimado && (
+                      <Text style={styles.serviceTime}>
+                        ⏱️ {oferta.tempo_estimado}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+                <TouchableOpacity style={styles.serviceButton}>
+                  <Text style={styles.serviceButtonText}>Agendar</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Posts/Updates Section */}
+        {dados.posts.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Novidades</Text>
+              <Text style={styles.sectionCount}>{dados.posts.length} posts</Text>
+            </View>
+            
+            {dados.posts.slice(0, 3).map((post) => (
+              <View key={post.id} style={styles.postCard}>
+                {post.imagem && (
+                  <Image 
+                    source={{ uri: post.imagem }} 
+                    style={styles.postImage}
+                    resizeMode="cover"
+                  />
+                )}
+                <View style={styles.postContent}>
+                  <Text style={styles.postDescription}>{post.descricao}</Text>
+                  <Text style={styles.postDate}>
+                    {new Date(post.created_at).toLocaleDateString('pt-BR')}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Contact Info */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Contato</Text>
+          
+          {dados.telefone && (
+            <TouchableOpacity style={styles.contactItem} onPress={handleCallPhone}>
+              <View style={styles.contactIcon}>
+                <Ionicons name="call" size={20} color="#202411" />
+              </View>
+              <Text style={styles.contactText}>{dados.telefone}</Text>
+            </TouchableOpacity>
+          )}
+          
+          {dados.email && (
+            <TouchableOpacity style={styles.contactItem} onPress={handleSendEmail}>
+              <View style={styles.contactIcon}>
+                <Ionicons name="mail" size={20} color="#202411" />
+              </View>
+              <Text style={styles.contactText}>{dados.email}</Text>
+            </TouchableOpacity>
+          )}
+          
+          {dados.rede_social && (
+            <TouchableOpacity style={styles.contactItem} onPress={handleOpenSocial}>
+              <View style={styles.contactIcon}>
+                <Ionicons name="logo-instagram" size={20} color="#202411" />
+              </View>
+              <Text style={styles.contactText}>Instagram</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Preview Notice */}
+        <View style={styles.previewNotice}>
+          <Ionicons name="eye" size={24} color="#6B7280" />
+          <Text style={styles.previewText}>
+            Esta é uma prévia de como seu perfil aparece para os clientes
+          </Text>
+        </View>
+
+        <View style={{ height: 100 }} />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 60,
+    paddingBottom: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#202411',
+  },
+  content: {
+    flex: 1,
+  },
+  heroSection: {
+    position: 'relative',
+    height: 350,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  coverImage: {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+  },
+  coverPlaceholder: {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#1F2937',
+  },
+  heroOverlay: {
+    position: 'absolute',
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+  },
+  heroContent: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 24,
+    height: '100%',
+  },
+  avatarContainer: {
+    marginBottom: 20,
+  },
+  avatar: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: '#BEEE02',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+  },
+  avatarImage: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+  },
+  heroName: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+  heroSubname: {
+    fontSize: 16,
+    color: '#FFFFFF',
+    marginBottom: 20,
+    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  socialContainer: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  socialButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  section: {
+    padding: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#202411',
+  },
+  sectionCount: {
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  descricao: {
+    fontSize: 15,
+    lineHeight: 24,
+    color: '#202411',
+  },
+  galleryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  galleryItem: {
+    width: '32%',
+    aspectRatio: 1,
+    borderRadius: 8,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  galleryImage: {
+    width: '100%',
+    height: '100%',
+  },
+  galleryOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    padding: 6,
+  },
+  galleryLegenda: {
+    fontSize: 10,
+    color: '#FFFFFF',
+    lineHeight: 12,
+  },
+  viewMoreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    marginTop: 16,
+    borderRadius: 8,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  viewMoreText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#202411',
+    marginRight: 4,
+  },
+  serviceCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    backgroundColor: '#F9FAFB',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  serviceInfo: {
+    flex: 1,
+    marginRight: 12,
+  },
+  serviceTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#202411',
+    marginBottom: 6,
+  },
+  serviceDescription: {
+    fontSize: 13,
+    color: '#6B7280',
+    marginBottom: 8,
+    lineHeight: 18,
+  },
+  serviceDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  servicePrice: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#202411',
+  },
+  serviceTime: {
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  serviceButton: {
+    backgroundColor: '#BEEE02',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
+  serviceButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#202411',
+  },
+  postCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  postImage: {
+    width: '100%',
+    height: 200,
+  },
+  postContent: {
+    padding: 16,
+  },
+  postDescription: {
+    fontSize: 14,
+    color: '#202411',
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  postDate: {
+    fontSize: 12,
+    color: '#9CA3AF',
+  },
+  contactItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 12,
+  },
+  contactIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F9FAFB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactText: {
+    fontSize: 15,
+    color: '#202411',
+  },
+  previewNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 20,
+    marginHorizontal: 24,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  previewText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#6B7280',
+    lineHeight: 18,
+  },
+});
